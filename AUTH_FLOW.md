@@ -6,15 +6,16 @@ All authentication is self-contained. There are no external API calls, no OAuth 
 
 ## Auth-related files
 
-| File                       | Role                                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| `src/lib/auth-fns.ts`      | TanStack Start server functions — all auth logic runs here on the server                   |
-| `src/lib/auth-context.tsx` | React context — wraps the app, exposes `login`, `register`, `logout`, and the current user |
-| `src/lib/session-auth.js`  | Shared auth/session helpers for guest sessions, protected-action checks, and guard logic   |
-| `src/lib/auth-config.ts`   | Environment-driven configuration (`AUTH_BCRYPT_ROUNDS`, `AUTH_SESSION_EXPIRY_DAYS`)        |
-| `src/routes/login.tsx`     | Login / signup UI — single page that toggles between the two modes                         |
-| `server/db.ts`             | Postgres connection via `node-postgres` + Drizzle ORM                                      |
-| `shared/schema.ts`         | Drizzle table definitions: `users`, `sessions`, `userSettings`, and all other tables       |
+| File                           | Role                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `src/lib/auth-fns.ts`          | TanStack Start server functions — all auth logic runs here on the server                   |
+| `src/lib/auth-context.tsx`     | React context — wraps the app, exposes `login`, `register`, `logout`, and the current user |
+| `src/lib/session-auth.js`      | Shared auth/session helpers for guest sessions, protected-action checks, and guard logic   |
+| `src/lib/password-attempts.ts` | Limits wrong password guesses per account                                                  |
+| `src/lib/auth-config.ts`       | Environment-driven configuration (`AUTH_BCRYPT_ROUNDS`, `AUTH_SESSION_EXPIRY_DAYS`)        |
+| `src/routes/login.tsx`         | Login / signup UI — single page that toggles between the two modes                         |
+| `server/db.ts`                 | Postgres connection via `node-postgres` + Drizzle ORM                                      |
+| `shared/schema.ts`             | Drizzle table definitions: `users`, `sessions`, `userSettings`, and all other tables       |
 
 ---
 
@@ -67,6 +68,7 @@ user_settings
 3. Server validates input with Zod.
 4. Queries `users` table by lowercased username, selecting the credential columns (includes `password` hash).
 5. If no user is found, throws `"Invalid username or password"` (deliberately ambiguous).
+   Ten wrong passwords for one username within 15 minutes block further tries until that window ends, even with the right password. A successful sign-in clears the count. The current-password check when changing a password has the same limit. Counts live in server memory (`src/lib/password-attempts.ts`), so they reset on restart and are not shared between replicas.
 6. Compares the submitted password against the stored hash with `bcryptjs.compare()`. Throws the same ambiguous error on mismatch.
 7. Generates a new session token with `crypto.randomUUID()`.
 8. Inserts the token into the `sessions` table with a fresh expiry.
