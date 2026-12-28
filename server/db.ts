@@ -12,4 +12,7 @@ if (!connectionString) {
 }
 
 export const pool = new Pool({ connectionString });
+// Without a listener, a dropped idle connection (e.g. a Postgres restart) exits the process.
+// The pool discards the broken client and reconnects on the next query.
+pool.on("error", (err) => console.error("Idle account database connection lost:", err.message));
 export const db = drizzle(pool, { schema });

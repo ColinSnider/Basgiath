@@ -13,9 +13,11 @@ export function rowanEnabled() {
 
 let runtime: ReturnType<typeof createRuntime> | undefined;
 function createRuntime() {
-  const database = drizzle(new pg.Pool({ connectionString: process.env.ROWAN_DATABASE_URL }), {
-    schema,
-  });
+  const pool = new pg.Pool({ connectionString: process.env.ROWAN_DATABASE_URL });
+  // Without a listener, a dropped idle connection (e.g. a Postgres restart) exits the process.
+  // The pool discards the broken client and reconnects on the next query.
+  pool.on("error", (err) => console.error("Idle Rowan database connection lost:", err.message));
+  const database = drizzle(pool, { schema });
   const openLibrary = createOpenLibraryProvider({
     userAgent: process.env.OPEN_LIBRARY_USER_AGENT?.trim() || "Rowan/1.1 (personal reading library)",
   });
