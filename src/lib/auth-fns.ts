@@ -13,6 +13,7 @@ import {
   MISSING_OR_EXPIRED_SESSION_MESSAGE,
 } from "./session-auth.js";
 import { ensureUsernameAvailable, mapSignupDbError } from "./auth-signup.js";
+import { passwordAttempts } from "./password-attempts";
 
 function newSessionId() {
   return crypto.randomUUID();
@@ -97,14 +98,18 @@ export const register = createServerFn({ method: "POST" })
 export const login = createServerFn({ method: "POST" })
   .inputValidator(z.object({ username: z.string(), password: z.string() }))
   .handler(async ({ data }) => {
-    const [user] = await db
-      .select(authUserCredentialColumns)
-      .from(users)
-      .where(eq(users.username, data.username.toLowerCase()));
-    if (!user) throw new Error("Invalid username or password");
-    if (!user.password) throw new Error("This account does not have a password set.");
-    const valid = await bcryptjs.compare(data.password, user.password);
-    if (!valid) throw new Error("Invalid username or password");
+    const username = data.username.toLowerCase();
+    const findUser = () =>
+      db.select(authUserCredentialColumns).from(users).where(eq(users.username, username));
+    let user: Awaited<ReturnType<typeof findUser>>[number] | undefined;
+    // Unknown usernames are counted too, so a lockout does not reveal which accounts exist.
+    const valid = await passwordAttempts.check(`login:${username}`, async () => {
+      [user] = await findUser();
+      if (!user) return false;
+      if (!user.password) throw new Error("This account does not have a password set.");
+      return bcryptjs.compare(data.password, user.password);
+    });
+    if (!valid || !user) throw new Error("Invalid username or password");
     const sessionId = newSessionId();
     await db.insert(sessions).values({
       id: sessionId,
@@ -187,7 +192,10 @@ export const changePassword = createServerFn({ method: "POST" })
       .where(eq(users.id, session.userId));
     if (!user) throw new Error("User not found");
     if (!user.password) throw new Error("This account does not have a password set.");
-    const valid = await bcryptjs.compare(data.currentPassword, user.password);
+    const currentHash = user.password;
+    const valid = await passwordAttempts.check(`change:${user.id}`, () =>
+      bcryptjs.compare(data.currentPassword, currentHash),
+    );
     if (!valid) throw new Error("Current password is incorrect");
     const hashed = await bcryptjs.hash(data.newPassword, authConfig.bcryptRounds);
     await db.update(users).set({ password: hashed }).where(eq(users.id, session.userId));
