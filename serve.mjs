@@ -142,7 +142,20 @@ const server = createServer(async (req, res) => {
     let body;
     if (req.method !== "GET" && req.method !== "HEAD") {
       const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
+      try {
+        for await (const chunk of req) chunks.push(chunk);
+      } catch (err) {
+        if (err?.code !== "ECONNRESET") throw err;
+        // The client left before sending the full body, so there is nobody to answer.
+        // JSON on stdout lets Railway record this as a warning; stderr is always an error.
+        console.log(
+          JSON.stringify({
+            level: "warn",
+            message: `Client disconnected during upload: ${req.method} ${pathname}`,
+          }),
+        );
+        return;
+      }
       if (chunks.length) body = Buffer.concat(chunks);
     }
 
