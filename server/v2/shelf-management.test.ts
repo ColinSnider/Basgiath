@@ -94,7 +94,7 @@ test("shelf descriptions, ordering, restore and deletion preserve owned books", 
     });
     const raw = await library.archive(actor);
     const archive = JSON.parse(raw);
-    assert.equal(archive.version, 6);
+    assert.equal(archive.version, 7);
     assert.equal(
       archive.shelves.find((s: { id: string }) => s.id === a.shelfId).description,
       "Evening reads",
