@@ -3,9 +3,9 @@ import { z } from "zod";
 import type { JsonValue } from "./json.ts";
 
 const json: z.ZodType<JsonValue> = z.lazy(() =>
-  z.union([z.string(), z.number().finite(), z.boolean(), z.null(), z.array(json), z.record(json)]),
+  z.union([z.string(), z.number().finite(), z.boolean(), z.null(), z.array(json), z.record(z.string(), json)]),
 );
-export const metadataSchema = z.record(json).superRefine((value, ctx) => {
+export const metadataSchema = z.record(z.string(), json).superRefine((value, ctx) => {
   if (
     value.rowanDetails !== undefined &&
     !z
